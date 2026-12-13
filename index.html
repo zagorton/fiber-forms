@@ -259,7 +259,7 @@ body.locked{overflow:hidden;position:fixed;width:100%}
 .hsearch input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
 .hsearch button{flex:none;width:28px;height:28px;border:none;border-radius:50%;background:#e4e6eb;color:#6b7078;display:flex;align-items:center;justify-content:center;padding:0;-webkit-tap-highlight-color:transparent}
 .hsearch button svg{width:12px;height:12px;stroke:currentColor;stroke-width:3;stroke-linecap:round;fill:none}
-#histOverlay.sr :is(.weeknav,.sum,.bars,#histExport){display:none!important}
+#histOverlay.sr :is(.weeknav,.sum,.bars,#histExport,#histSave){display:none!important}
 .weeknav{display:flex;align-items:center;gap:8px;margin:14px 0 12px}
 .weeknav button{width:40px;height:40px;border-radius:50%;border:none;background:#fff;
   color:var(--accent);font-size:24px;line-height:1;cursor:pointer;flex:none;
@@ -538,7 +538,7 @@ body.sending #tabbar,body.sending #newJobFab{display:none !important}
 .sic{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
 .sic svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .sic.drive{background:#e8f0fe;color:#1a62d6}.sic.tg{background:#e1f3fb;color:#0a86bd}
-.sic.priv{background:#f0eafb;color:#6b43c9}.sic.stamp{background:#fff0de;color:#c46a0a}
+#histSave{display:block;margin:10px auto 0;padding:10px 16px;background:none;border:0;font:600 15px inherit;font-family:inherit;color:var(--muted);cursor:pointer}#histSave:disabled{display:none}.sic.priv{background:#f0eafb;color:#6b43c9}.sic.stamp{background:#fff0de;color:#c46a0a}
 .sg-row{display:flex;align-items:center;gap:8px;padding:12px 0;border-top:1px solid #eef0f3}
 .sgroup .swrow{border-top:1px solid #eef0f3;margin-top:0;padding:14px 0}
 .sgroup .swrow + .swrow{margin-top:0;padding-top:14px}
@@ -1344,7 +1344,8 @@ body.hm #tdPillAmt{filter:blur(6px)}
     </div>
     <div class="bars" id="histBars"></div>
     <div id="histList"></div>
-    <button class="btn btn-ghost" id="histExport" style="margin-top:20px"><svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg><span id="histExpLbl">Export week to Excel</span></button>
+    <button class="btn btn-ghost" id="histExport" style="margin-top:20px"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7.500l8 6 8-6"/></svg><span id="histExpLbl">Email week</span></button>
+    <button type="button" id="histSave">Save Excel file</button>
   </div>
 </div>
 
@@ -1423,8 +1424,6 @@ body.hm #tdPillAmt{filter:blur(6px)}
         <span id="tgStatus"></span></div>
       <div class="swrow" id="tgAutoRow"><div class="t">Post report after upload</div>
         <div class="chips swbox"><div class="chip sw" id="tgAuto"></div></div></div>
-      <div class="swrow" id="tgXlsRow"><div class="t">Send Excel to group</div>
-        <div class="chips swbox"><div class="chip sw" id="tgXls"></div></div></div>
       <details class="sdet" id="tgTokDet">
         <summary>Bot setup<small>token and group</small></summary>
         <div class="f"><label for="tg_token">Bot token</label>
@@ -1435,6 +1434,15 @@ body.hm #tdPillAmt{filter:blur(6px)}
         </div>
         <p class="sg-note">Create a bot in @BotFather and paste its token. Add the bot to your group, send /start@botname there, then tap Find group.</p>
       </details>
+    </div>
+
+    <div class="sgroup">
+      <div class="sg-h"><span class="sic priv"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7.500l8 6 8-6"/></svg></span>
+        <div><b>Invoice email</b></div></div>
+      <div class="f"><label for="inv_name">Full name</label>
+        <input type="text" id="inv_name" autocomplete="off" autocapitalize="words" placeholder="First Last"></div>
+      <div class="f"><label for="inv_to">Send to</label>
+        <input type="text" id="inv_to" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="name@gmail.com"></div>
     </div>
 
     <div class="sgroup">
@@ -4822,7 +4830,8 @@ function renderHistory(){
     $("#histTotal").textContent = "$" + total;
     $("#histCount").textContent = rows.length;
     $("#histExport").disabled = !rows.length;
-    $("#histExpLbl").textContent = (tgReady() && tgCfg().xls) ? "Send week" : "Export to Excel";
+    $("#histSave").disabled = !rows.length;
+    invPaint();
     /* day bars, Monday - Saturday; tap one to show only that day */
     const sums = [0,0,0,0,0,0,0], cnt = [0,0,0,0,0,0,0];
     rows.forEach(j => { const w = new Date(j.when).getDay(); sums[w] += (j.total || 0); cnt[w]++; });
@@ -5093,43 +5102,132 @@ $("#histBars").addEventListener("click", e => {
 $("#histPrev").addEventListener("click", () => { weekOffset--; histDay = -1; renderHistory(); });
 $("#histNext").addEventListener("click", () => { weekOffset++; histDay = -1; renderHistory(); });
 
+/* ---- v147: the week goes to the boss by email, sent from the technician's own Gmail ---- */
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
+const GM = {token: "", exp: 0, busy: false, week: null};
+const invName = () => (recall("invName") || recall("techName") || "").trim().replace(/\s+/g, " ");
+const invTo = () => (recall("invTo") || "").trim();
+const invKey = off => "invSent_" + fmtCell(weekBounds(off)[2]).replace(/\//g, "-");
+
+/* everything about one week: the sheet, the totals and the subject "Name WK 12.07 - 12.11" */
+function weekPack(off, rows){
+  const [, , mon] = weekBounds(off);
+  const out = [["DATE","ADDRESS","INSTALL","LINE EXTENSION","WIFI EXTENDER","SPLICE","2ND VISIT","TOTAL"]];
+  let sum = 0;
+  rows.forEach(j => {
+    sum += j.total;
+    out.push([fmtCell(new Date(j.when)), j.address, j.install || "", j.line || "", j.extender || "",
+              j.splice || "", j.second || "", j.total]);
+  });
+  out.push(["","","","","","","TOTAL",sum]);
+  /* Monday - Friday, stretched when there was work on a day outside it */
+  const fri = new Date(mon); fri.setDate(mon.getDate() + 4);
+  const day = t => new Date(t).setHours(0, 0, 0, 0);
+  const from = new Date(Math.min(mon.getTime(), day(rows[0].when))), to = new Date(Math.max(fri.getTime(), day(rows[rows.length - 1].when)));
+  const md = d => String(d.getMonth() + 1).padStart(2, "0") + "." + String(d.getDate()).padStart(2, "0");
+  const subject = invName() + " WK " + md(from) + " - " + md(to);
+  return {sum: sum, count: rows.length, subject: subject, name: subject + ".xlsx",
+          blob: new Blob([buildXLSX(out, "Week")], {type: XLSX_TYPE})};
+}
+
+function gmailToken(){
+  if(GM.token && Date.now() < GM.exp - 60000) return Promise.resolve(GM.token);
+  return loadScript("https://accounts.google.com/gsi/client").then(() => new Promise((res, rej) => {
+    const fail = m => { const e = new Error(m); e.auth = true; rej(e); };
+    const cfg = {client_id: GD.clientId, scope: GMAIL_SCOPE, include_granted_scopes: false,
+      callback: r => {
+        if(r.error) return fail("Google did not allow it (" + r.error + ").");
+        if(String(r.scope || "").indexOf(GMAIL_SCOPE) < 0) return fail("Sending mail was not allowed. Try again and tick the box.");
+        GM.token = r.access_token; GM.exp = Date.now() + (r.expires_in || 3600) * 1000; res(GM.token);
+      },
+      error_callback: e => fail("The Google window was closed or blocked (" + (e.type || "auth") + ").")};
+    if(GD.email) cfg.login_hint = GD.email;
+    google.accounts.oauth2.initTokenClient(cfg).requestAccessToken({prompt: ""});
+  }));
+}
+
+function mimeB64(t){ return btoa(unescape(encodeURIComponent(t))); }
+function mimeWrap(t){ return t.replace(/.{76}/g, "$&\r\n"); }
+function mimeHead(t){ t = String(t).replace(/[\r\n]+/g, " "); return /^[\x20-\x7e]*$/.test(t) ? t : "=?UTF-8?B?" + mimeB64(t) + "?="; }
+function buildMail(to, pack){
+  return pack.blob.arrayBuffer().then(buf => {
+    let bin = ""; new Uint8Array(buf).forEach(c => bin += String.fromCharCode(c));
+    const bd = "ff" + Date.now().toString(36), fn = mimeHead(pack.name.replace(/["\\]/g, ""));
+    const text = pack.subject + "\nJobs: " + pack.count + "\nTotal: $" + pack.sum + "\n";
+    return ["To: " + to.replace(/[\r\n]+/g, ""), "Subject: " + mimeHead(pack.subject), "MIME-Version: 1.0",
+      'Content-Type: multipart/mixed; boundary="' + bd + '"', "",
+      "--" + bd, 'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", mimeWrap(mimeB64(text)),
+      "--" + bd, "Content-Type: " + XLSX_TYPE + '; name="' + fn + '"', 'Content-Disposition: attachment; filename="' + fn + '"',
+      "Content-Transfer-Encoding: base64", "", mimeWrap(btoa(bin)),
+      "--" + bd + "--", ""].join("\r\n");
+  });
+}
+
+function mailFailed(e, to, pack){
+  if(e.auth){ notice("Not sent", e.message); return; }
+  saveToDevice({blob: pack.blob, name: pack.name, type: XLSX_TYPE});
+  notice(e.unsure ? "Check Gmail \u2192 Sent" : "Not sent",
+    e.message + "\nThe Excel file is saved on the phone. Attach it by hand.", "Open Gmail",
+    () => { location.href = "mailto:" + encodeURIComponent(to).replace("%40", "@") + "?subject=" + encodeURIComponent(pack.subject); }, true);
+}
+
+function sendWeek(off, to, pack){
+  if(GM.busy) return; GM.busy = true;
+  $("#histExpLbl").textContent = "Sending...";
+  gmailToken()
+    .then(token => buildMail(to, pack).then(mail => fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+      method: "POST", headers: {Authorization: "Bearer " + token, "Content-Type": "application/json"},
+      body: JSON.stringify({raw: btoa(mail).replace(/\+/g, "-").replace(/\//g, "_")})
+    }).catch(() => { const e = new Error("The connection dropped, so it may or may not have gone."); e.unsure = true; throw e; })))
+    .then(r => r.ok ? r.json() : r.text().then(t => {
+      if(r.status === 401) GM.token = "";
+      throw new Error(/has not been used|is disabled|SERVICE_DISABLED|accessNotConfigured/i.test(t) ? "Gmail API is off in Google Cloud." : "Gmail error " + r.status + ".");
+    }))
+    .then(() => { store(invKey(off), String(Date.now())); notice("Sent", pack.subject + "\n" + to); })
+    .catch(e => mailFailed(e, to, pack))
+    .then(() => { GM.busy = false; invPaint(); });
+}
+
+function invPaint(){
+  const el = $("#histExpLbl"); if(!el || GM.busy) return;
+  const t = +recall(invKey(weekOffset));
+  el.textContent = t ? "Sent " + fmtDay(new Date(t)) + " \u00b7 send again" : "Email week";
+}
+
 $("#histExport").addEventListener("click", () => {
-  const [, b, a] = weekBounds(weekOffset);
-  weekJobs(weekOffset).then(rows => {
+  if(GM.busy) return;
+  const off = weekOffset, to = invTo();
+  if(!/^\S+\s+\S+/.test(invName()) || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)){
+    notice("Invoice email", "Add your full name and the email address in Settings.", "Open Settings", openSettings, true); return; }
+  if(!GD.clientId){ notice("Add Google keys", "Paste the two keys in Settings.", "Open Settings", openSettings, true); return; }
+  if(navigator.onLine === false){ notice("No signal", "Send it when you are online."); return; }
+  loadScript("https://accounts.google.com/gsi/client").catch(() => {});
+  weekJobs(off).then(rows => {
     if(!rows.length){ notice("No jobs this week"); return; }
-    const out = [["DATE","ADDRESS","INSTALL","LINE EXTENSION","WIFI EXTENDER",
-                  "SPLICE","2ND VISIT","TOTAL"]];
-    let sum = 0;
-    rows.forEach(j => {
-      sum += j.total;
-      out.push([fmtCell(new Date(j.when)), j.address,
-                j.install || "", j.line || "", j.extender || "",
-                j.splice || "", j.second || "", j.total]);
-    });
-    out.push(["","","","","","","TOTAL",sum]);
-    const name = "Week_" + fmtCell(a).replace(/\//g,"-") + "_to_"
-               + fmtCell(b).replace(/\//g,"-") + ".xlsx";
-    const blob = new Blob([buildXLSX(out, "Week")],
-      {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
-    const cfg = tgCfg();
-    if(tgReady() && cfg.xls && !confirm("Send this week to the group?")) return;
-    if(tgReady() && cfg.xls){
-      tgSendFile(blob, name, "Week " + fmtCell(a) + " - " + fmtCell(b) + "  $" + sum)
-        .then(() => notice("Sent","The Excel is in the group."))
-        .catch(e => { notice("Telegram failed", e.message + "\nSaved on the phone instead.");
-                      saveToDevice({blob: blob, name: name, type: blob.type}); });
-    } else {
-      saveToDevice({blob: blob, name: name, type: blob.type});
-    }
+    const pack = weekPack(off, rows), t = +recall(invKey(off));
+    notice("Send invoice?", "To: " + to + "\n" + pack.subject + "\n" + pack.count + (pack.count === 1 ? " job" : " jobs") + " \u00b7 $" + pack.sum
+      + (t ? "\nAlready sent " + fmtDay(new Date(t)) + "." : ""), "Send", () => sendWeek(off, to, pack), true);
   });
 });
+$("#histSave").addEventListener("click", () => {
+  weekJobs(weekOffset).then(rows => {
+    if(!rows.length) return;
+    const pack = weekPack(weekOffset, rows);
+    saveToDevice({blob: pack.blob, name: pack.name, type: XLSX_TYPE});
+  });
+});
+{ const n = $("#inv_name"), m = $("#inv_to");
+  n.value = invName(); m.value = invTo();
+  n.addEventListener("input", () => store("invName", n.value.trim()));
+  m.addEventListener("input", () => store("invTo", m.value.trim())); }
 
 
 /* ---------------- Telegram group ---------------------------------------- */
 let tgPostedFor = "";
 const tgCfg = () => ({ token: recall("tg_token"), chat: recall("tg_chat"),
                        title: recall("tg_title"),
-                       auto: recall("tg_auto") !== "0", xls: recall("tg_xls") !== "0" });
+                       auto: recall("tg_auto") !== "0" });
 const tgReady = () => { const c = tgCfg(); return !!(c.token && c.chat); };
 
 /* simple requests only (form body, no JSON header) so the browser does not need a preflight */
@@ -5188,7 +5286,6 @@ function tgPaint(){
     ? '<span class="pill ready">&#10003; ' + esc(c.title || "Group connected") + '</span>'
     : '<span class="pill">Not connected</span>';
   $("#tgAuto").classList.toggle("on", c.auto);
-  $("#tgXls").classList.toggle("on", c.xls);
   $("#postTg").style.display = (c.token && c.chat && !c.auto) ? "" : "none";
 }
 $("#tg_token").addEventListener("change", () => {
@@ -5220,7 +5317,6 @@ $("#tgTest").addEventListener("click", () => {
     .catch(e => notice("Telegram", String(e.message)));
 });
 $("#tgAuto").addEventListener("click", () => { store("tg_auto", tgCfg().auto ? "0" : "1"); tgPaint(); });
-$("#tgXls").addEventListener("click",  () => { store("tg_xls",  tgCfg().xls  ? "0" : "1"); tgPaint(); });
 
 /* after a successful Drive upload: post the report once per job */
 function tgAfterUpload(){
