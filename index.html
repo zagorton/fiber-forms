@@ -982,6 +982,9 @@ body.hm #tdPillAmt{filter:blur(6px)}
 .fsec.open svg{transform:rotate(180deg)}
 .fcard{display:none}.fsec.open + .fcard{display:block}
 .jvh{padding:14px 4px 12px}.jvh small{display:block;font-size:14px;font-weight:600;color:var(--muted)}
+.jvcp{width:100%;background:none;border-left:0;border-right:0;border-bottom:0;font-family:inherit;color:inherit;cursor:pointer;align-items:center}
+.jvcp b{flex:1;min-width:0}.jvcp svg{flex:none}.jvcp:first-child{border-top:0}
+#tdSk .swp .step .v{text-align:right;white-space:nowrap;line-height:1.35}
 .jvh b{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin-top:4px;overflow-wrap:anywhere}
 .jvc{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 .jvn{min-width:0}.jvn b{display:block;font-size:17px;font-weight:700}.jvn small{display:block;font-size:14px;color:var(--muted);margin-top:2px}
@@ -1449,14 +1452,6 @@ body.hm #tdPillAmt{filter:blur(6px)}
         <div><b>Privacy</b></div></div>
       <div class="swrow" id="hmRow"><div class="t">Hide amounts</div>
         <div class="chips swbox"><div class="chip sw" id="hmSw"></div></div></div>
-    </div>
-
-    <div class="sgroup">
-      <div class="sg-h"><span class="sic stamp"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
-        <div><b>Photo stamp</b></div></div>
-      <div id="stampBox" style="background:#1c1c1e;color:#fff;border-radius:14px;margin:4px 0 12px;
-           padding:12px 14px;text-align:right;font-size:12.5px;line-height:1.45;
-           white-space:pre-line"></div>
     </div>
 
     <p class="foot-note" id="storageNote" style="text-align:center;margin:18px 16px 8px"></p>
@@ -2330,7 +2325,6 @@ function composedAddress(){
 }
 
 function refreshStamp(){
-  $("#stampBox").textContent = stampLines(new Date()).join("\n");
   if(window.__destReady) paintDest();
 }
 ["c_street","c_city","c_county","c_state"].forEach(id => {
@@ -3963,7 +3957,7 @@ function paintSk(){
       const xp = '<div class="xp"><div class="xh"><span class="xn">' + esc(info) + '</span><button class="xs" data-go="' + i + '" type="button">' + IC.play + 'Start</button></div>'
         + '<div class="xr">' + (tel ? '<a class="xc" href="tel:' + tel + '">' + IC.call + esc(fmtTel(tel)) + '</a>' : '<span></span>')
         + '<span class="xi2">' + (tel ? '<a class="xb tx" href="sms:' + tel + '" aria-label="Text">' + IC.text + '</a>' : '') + '<button class="xb cx" data-cx="' + i + '" type="button" aria-label="CX-Portal">' + CXI + '</button><a class="xb" href="' + navUrl(e) + '" aria-label="Navigate">' + IC.nav + '</a></span></div></div>';
-      return '<div class="swp' + (k === SK_OPEN ? ' xo' : '') + '" data-k="' + esc(k) + '"><button class="rm" data-rm="' + i + '" type="button">Remove</button><button class="step" data-sk="' + i + '">' + (e._n ? '<span class="nb' + (e.who ? ' oth' : '') + '">' + e._n + '</span>' : '') + '<span class="t">' + esc(String(e.addr).split(",")[0] || e.sum || "Job") + '</span>' + (e.who ? '<span class="tg2">' + esc(e.who) + '</span>' : e.rev ? '<span class="tg2 rv">2nd visit</span>' : '') + '<span class="v">' + (e.orig ? new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric"}).format(new Date(e.orig)) + " \u00b7 " : same ? "" : dfmt.format(d) + " ") + fmt.format(d) + '</span></button>' + xp + '</div>';
+      return '<div class="swp' + (k === SK_OPEN ? ' xo' : '') + '" data-k="' + esc(k) + '"><button class="rm" data-rm="' + i + '" type="button">Remove</button><button class="step" data-sk="' + i + '">' + (e._n ? '<span class="nb' + (e.who ? ' oth' : '') + '">' + e._n + '</span>' : '') + '<span class="t">' + esc(String(e.addr).split(",")[0] || e.sum || "Job") + '<small>' + esc(String(e.addr).split(",").slice(1).join(",").trim()) + '</small></span>' + (e.who ? '<span class="tg2">' + esc(e.who) + '</span>' : e.rev ? '<span class="tg2 rv">2nd visit</span>' : '') + '<span class="v">' + (e.orig ? new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric"}).format(new Date(e.orig)) + "<br>" : same ? "" : dfmt.format(d) + "<br>") + fmt.format(d) + '</span></button>' + xp + '</div>';
     });
     window.skShown = list;
     document.body.classList.toggle("xop", !!SK_OPEN);
@@ -4894,6 +4888,7 @@ $("#histList").addEventListener("click", e => {
 /* v131: read-only view of a saved job; Edit opens the editor on top */
 let jvId = null;
 function jvRow(l, v){ return v ? '<div class="rv"><span>' + l + '</span><b>' + v + '</b></div>' : ""; }
+function jvCopy(l, v){ return v ? '<button class="rv jvcp" type="button" data-jcp="' + esc(v) + '"><span>' + l + '</span><b>' + esc(v) + '</b>' + ico("copy", "#d9731a", "#f6c590", 20) + '</button>' : ""; }
 function openJobView(id){
   jobsGet(id).then(j => {
     if(!j) return;
@@ -4909,18 +4904,18 @@ function openJobView(id){
       + (tel ? '<a class="xb" style="background:#e8f5ee" href="tel:' + tel + '" aria-label="Call">' + ico("call", "#1b7f4a", "#7fd1a2", 20) + '</a>' : "")
       + '<button class="xb cx" data-jcx="1" type="button" aria-label="CX-Portal"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3.5" y="6" width="14.5" height="14.5" rx="3.5" fill="#f9c5de"/><path d="M13 11l7.5-7.5M14.5 3.5h6v6" fill="none" stroke="#d6006c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
       + '<a class="xb" href="' + navUrl({addr: j.address || ""}) + '" aria-label="Navigate">' + ico("nav", "#14161a", "#ffffff", 22) + '</a></div></div>';
-    h += '<div class="card">' + jvRow("Line extension", (j.ft || 0) + " ft") + jvRow("Splices", String(j.splices || 0)) + jvRow("Wi-Fi extenders", String(j.extenders || 0))
-      + jvRow("Chamber", esc(j.ch || "")) + jvRow("ONT serial", esc(j.sn || "")) + jvRow("Extender serial", esc(j.exts || "")) + jvRow("Speed", esc(j.speed || "")) + jvRow("Service", esc(j.svc || ""))
-      + (j.isSecond ? jvRow("Visit", "2nd visit") : "") + '</div>';
+    { const rows = jvCopy("Chamber", j.ch || "") + jvCopy("ONT serial", j.sn || "")
+        + String(j.exts || "").split(",").map(x => x.trim()).filter(Boolean).map(x => jvCopy("Extender serial", x)).join("")
+        + jvRow("Speed", esc(j.speed || "")) + (j.isSecond ? jvRow("Visit", "2nd visit") : "");
+      if(rows) h += '<div class="card">' + rows + '</div>'; }
     h += '<div class="total" style="margin-top:12px"><small>Earned</small><b>$' + (j.total || 0) + '</b><div class="pchips">' + pay.map(x => '<span>' + x + '</span>').join("") + '</div></div>';
-    h += '<div class="card" style="margin-top:12px">' + jvRow("Google Drive", j.uploaded ? (j.files || 0) + " files" : "not uploaded")
-      + ((j.portalAt || j.v >= 131) ? jvRow("CX-Portal", j.portalAt ? "opened " + new Date(j.portalAt).toLocaleDateString("en-US", {month: "short", day: "numeric"}) : "not opened") : "") + '</div>';
     const body = $("#jvBody"); body.innerHTML = h; body.dataset.addr = j.address || "";
     $("#jobOverlay").classList.add("on");
   });
 }
 $("#jvBack").addEventListener("click", () => { $("#jobOverlay").classList.remove("on"); jvId = null; });
 $("#jvEdit").addEventListener("click", () => { if(jvId != null) openEdit(jvId); });
+$("#jvBody").addEventListener("click", e => { const c = e.target.closest("[data-jcp]"); if(c) copyText(c.dataset.jcp, "Copied: " + c.dataset.jcp, true); });
 $("#jvBody").addEventListener("click", e => { if(e.target.closest("[data-jcx]") && jvId != null) jobsGet(jvId).then(j => { if(j && window.ffPortalFor) window.ffPortalFor({rec: j}); }); });
 
 /* --- edit a saved job --- */
@@ -5993,20 +5988,20 @@ if("serviceWorker" in navigator && location.protocol.indexOf("http") === 0){
   setTimeout(fill, 1500);
 })();
 
-/* ---- v135: long press on an address copies the street ("3213 Tourmaline Ln"), the form the CX search understands ---- */
+/* ---- v144: long press on an address copies the whole address (v135 copied the street only) ---- */
 (function(){
   let t = null, x0 = 0, y0 = 0, fired = false;
   const target = e => e.target.closest("#tdSk .swp .step, #tdActive .nwt, #tdDone .step, #jvBody .jvh");
-  function street(el){
+  function fullAddr(el){
     const sw = el.closest(".swp");
-    if(sw){ const j = (window.skShown || []).filter(z => skKey(z) === sw.dataset.k)[0]; if(j) return String(j.addr || "").split(",")[0].trim(); }
+    if(sw){ const j = (window.skShown || []).filter(z => skKey(z) === sw.dataset.k)[0]; if(j) return String(j.addr || "").trim(); }
     const b = el.querySelector("b"); const txt = (b ? b.textContent : el.querySelector(".t") ? el.querySelector(".t").firstChild.textContent : el.textContent) || "";
-    return String(txt).split(",")[0].trim();
+    return String(txt).trim();
   }
   document.addEventListener("pointerdown", e => {
     const el = target(e); if(!el) return;
     x0 = e.clientX; y0 = e.clientY; clearTimeout(t); fired = false;
-    t = setTimeout(() => { const s = street(el); if(s){ fired = true; copyText(s, "Copied: " + s, true); try{ navigator.vibrate && navigator.vibrate(20); }catch(z){} } }, 550);
+    t = setTimeout(() => { const s = fullAddr(el); if(s){ fired = true; copyText(s, "Copied: " + s, true); try{ navigator.vibrate && navigator.vibrate(20); }catch(z){} } }, 550);
   }, true);
   document.addEventListener("pointermove", e => { if(t && (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10)){ clearTimeout(t); t = null; } }, true);
   ["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, () => { clearTimeout(t); t = null; }, true));
