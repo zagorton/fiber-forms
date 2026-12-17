@@ -3657,7 +3657,7 @@ function scheduleFromRows(rows){
     if(ai < 0) return;
     used[ai] = 1; const addr = cells[ai];
     /* date (+ separate time) */
-    let start = 0, di = -1;
+    let start = 0, di = -1, noT = 0;
     if(H && H.date !== undefined){ start = schDate(cells[H.date]); if(start) di = H.date; }
     if(!start) cells.some((x, q) => { if(q === ai) return false; const d = schDate(x); if(d && !(H && (H.lat === q || H.lng === q))){ start = d; di = q; return true; } return false; });
     let tmin = -1;
@@ -3667,7 +3667,7 @@ function scheduleFromRows(rows){
     if(!start) return;
     { const d = new Date(start); const hasT = d.getHours() || d.getMinutes();
       if(tmin >= 0 && !hasT) start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(tmin / 60), tmin % 60).getTime();
-      else if(!hasT && !(tmin >= 0)) start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 8, 0).getTime(); }
+      else if(!hasT && !(tmin >= 0)){ noT = 1; start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 8, 0).getTime(); } }
     if(di >= 0) used[di] = 1;
     /* coordinates: header, separate lat/long columns, or any cell that holds a pair */
     let ll = null;
@@ -3710,7 +3710,7 @@ function scheduleFromRows(rows){
       if(sd < tab){ orig = start; const t = new Date(start); start = new Date(tab).setHours(t.getHours(), t.getMinutes(), 0, 0); }
     }
     const rk = (uid || addr.toLowerCase()) + "|" + start; if(seenRow[rk]) return; seenRow[rk] = 1;
-    (other ? out.others : out).push({who: other ? tech : undefined, orig: orig || undefined, uid: uid || (job ? job[1] : ""), ref: "", start: start, end: start + 3600000, addr: full, sum: "", name: niceName(name), tel: tel, ch: ch ? "CH-" + ch[1] : "", job: job ? job[1] : "", ll: ll || undefined});
+    (other ? out.others : out).push({who: other ? tech : undefined, noT: noT || undefined, orig: orig || undefined, uid: uid || (job ? job[1] : ""), ref: "", start: start, end: start + 3600000, addr: full, sum: "", name: niceName(name), tel: tel, ch: ch ? "CH-" + ch[1] : "", job: job ? job[1] : "", ll: ll || undefined});
   });
   return out;
 }
@@ -3805,7 +3805,20 @@ function telFor(j){
 function qpSmsUrl(j, tel){
   const first = niceName(String(j.customer || "").trim().split(/\s+/)[0]), me = (recall("techName") || "").trim().split(/\s+/)[0];
   const body = "Hi" + (first ? " " + first : "") + ", this is " + (me || "your technician") + " with T-Mobile. The crew has fixed the outside cable, but they couldn't activate your modem. Could you please confirm if your modem is turned on and the yellow cable is connected to the white fiber box?\nThank you!";
-  return "sms:" + tel + (/iPad|iPhone|iPod/.test(navigator.userAgent) ? "&" : "?") + "body=" + encodeURIComponent(body);
+  return smsUrl(tel, body);
+}
+function smsUrl(tel, body){ return "sms:" + tel + (/iPad|iPhone|iPod/.test(navigator.userAgent) ? "&" : "?") + "body=" + encodeURIComponent(body); }
+/* Next jobs: "are you available" text. The company has two slots: 8 AM - 12 PM and 1 PM - 5 PM; the start time only tells which one.
+   No hours in the text when the real time is unknown: no time in the sheet, a moved or repeat visit, or the slot is over. */
+function apptText(e){
+  const c = e.name ? null : dirFind(e), first = niceName(String(e.name || (c && c.name) || "").trim().split(/\s+/)[0]).replace(/,$/, "");
+  const me = (recall("techName") || "").trim().split(/\s+/)[0];
+  const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toDateString(); }, s = new Date(e.start), sd = s.toDateString();
+  const when = sd === day(0) ? "today" : sd === day(1) ? "tomorrow" : s.toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric"});
+  const am = s.getHours() < 12, end = new Date(e.start).setHours(am ? 12 : 17, 0, 0, 0);
+  const known = !e.noT && !e.orig && !e.rev && !/^rv/.test(e.uid || "") && end > Date.now();
+  return "Hi" + (first ? " " + first : "") + ", this is " + (me || "your technician") + " with T-Mobile. I have your home internet installation scheduled for " + when
+    + (known ? (am ? " between 8 AM and 12 PM" : " between 1 PM and 5 PM") : "") + ". Are you available for the installation?";
 }
 function qpFig(){
   const f = {install: PAY.install, line: Math.ceil(QP.ft / 30) * PAY.per30ft, splice: QP.spl * PAY.splice, extender: QP.ext * PAY.extender, second: 0};
@@ -3870,7 +3883,7 @@ $("#qp").addEventListener("click", e => {
     const L = ["Notes:", ""]; L.push("Line extension - " + (QP.ft + " ft"));
     if(ch) L.push(ch + " drop re-entry + splice");
     L.push("Splice at the house - inside+outside " + QP.spl); L.push("WiFi extender - " + QP.ext);
-    const rec = Object.assign({}, j, {ft: QP.ft, splices: QP.spl, extenders: QP.ext, install: f.install, line: f.line, splice: f.splice, extender: f.extender, second: 0, total: f.total, notes: L.join("\n")});
+    const rec = Object.assign({}, j, {ft: QP.ft, splices: QP.spl, extenders: QP.ext, install: f.install, line: f.line, splice: f.splice, extender: f.extender, second: 0, total: f.total, notes: L.join("\n"), edited: 1});
     jobsPut(rec).then(() => { qpClose(); renderHistory(); paintWeekMini(); try{ paintToday(); }catch(err){} toastMsg("Saved"); })
       .catch(err => notice("Could not save", String(err && err.message || err)));
   }
@@ -3962,7 +3975,7 @@ function paintSk(){
       const k = skKey(e), tel = telDigits(e.tel), info = e.name || "";
       const xp = '<div class="xp"><div class="xh"><span class="xn">' + esc(info) + '</span><button class="xs" data-go="' + i + '" type="button">' + IC.play + 'Start</button></div>'
         + '<div class="xr">' + (tel ? '<a class="xc" href="tel:' + tel + '">' + IC.call + esc(fmtTel(tel)) + '</a>' : '<span></span>')
-        + '<span class="xi2">' + (tel ? '<a class="xb tx" href="sms:' + tel + '" aria-label="Text">' + IC.text + '</a>' : '') + '<button class="xb cx" data-cx="' + i + '" type="button" aria-label="CX-Portal">' + CXI + '</button><a class="xb" href="' + navUrl(e) + '" aria-label="Navigate">' + IC.nav + '</a></span></div></div>';
+        + '<span class="xi2">' + (tel ? '<a class="xb tx" href="' + esc(smsUrl(tel, apptText(e))) + '" aria-label="Text">' + IC.text + '</a>' : '') + '<button class="xb cx" data-cx="' + i + '" type="button" aria-label="CX-Portal">' + CXI + '</button><a class="xb" href="' + navUrl(e) + '" aria-label="Navigate">' + IC.nav + '</a></span></div></div>';
       return '<div class="swp' + (k === SK_OPEN ? ' xo' : '') + '" data-k="' + esc(k) + '"><button class="rm" data-rm="' + i + '" type="button">Remove</button><button class="step" data-sk="' + i + '">' + (e._n ? '<span class="nb' + (e.who ? ' oth' : '') + '">' + e._n + '</span>' : '') + '<span class="t">' + esc(String(e.addr).split(",")[0] || e.sum || "Job") + '<small>' + esc(String(e.addr).split(",").slice(1).join(",").trim()) + '</small></span>' + (e.who ? '<span class="tg2">' + esc(e.who) + '</span>' : e.rev ? '<span class="tg2 rv">2nd visit</span>' : '') + '<span class="v">' + (e.orig ? new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric"}).format(new Date(e.orig)) + "<br>" : same ? "" : dfmt.format(d) + "<br>") + fmt.format(d) + '</span></button>' + xp + '</div>';
     });
     window.skShown = list;
@@ -4367,7 +4380,7 @@ $("#startNext").addEventListener("click", () => {
 function resetJob(noSave){
   startSnap = "";
   if(!noSave) saveJob(uploadedOnce, photos.length, null, true);
-  currentJobId = null; currentJobWhen = null; tgPostedFor = ""; driveSent = {}; store("driveSent", ""); store("driveTotal", ""); closedView = false; lastFolderId = ""; store("arrived", ""); arrPaint();
+  currentJobId = null; currentJobWhen = null; store("jobId", ""); store("jobWhen", ""); tgPostedFor = ""; driveSent = {}; store("driveSent", ""); store("driveTotal", ""); closedView = false; lastFolderId = ""; store("arrived", ""); arrPaint();
   photos.forEach(p => URL.revokeObjectURL(p.url));
   photos.length = 0;
   uploadedOnce = false; store("uploadedOnce", ""); store("uploadedN", "");
@@ -4742,14 +4755,15 @@ const jobsDel = id => jobsRun("readwrite", st => st.delete(id));
 const jobsPut = j  => jobsRun("readwrite", st => st.put(j));
 const jobsGet = id => jobsRun("readonly",  st => st.get(id));
 
-let currentJobId = null, currentJobWhen = null, jobAddP = null;
+/* kept on the phone: after a failed upload and a restart, Finish updates the same Week record instead of adding a twin */
+let currentJobId = +recall("jobId") || null, currentJobWhen = +recall("jobWhen") || null, jobAddP = null;
 function saveJob(uploaded, fileCount, addrOverride, final){
   /* a second save while the first is still being written must update it, not add a twin */
   if(currentJobId == null && jobAddP){ const a = arguments; return jobAddP.then(() => saveJob.apply(null, a)); }
   const addr = addrOverride || composedAddress();
   if(!addr) return Promise.resolve();
   const f = jobFigures();
-  if(!currentJobWhen) currentJobWhen = Date.now();
+  if(!currentJobWhen){ currentJobWhen = Date.now(); store("jobWhen", String(currentJobWhen)); }
   const rec = {
     when: currentJobWhen, address: addr,
     customer: ($("#c_customer").value || "").trim(),
@@ -4765,9 +4779,9 @@ function saveJob(uploaded, fileCount, addrOverride, final){
   };
   if(currentJobId != null){
     rec.id = currentJobId;
-    return jobsGet(currentJobId).then(o => { if(o && o.portalAt) rec.portalAt = o.portalAt; return jobsPut(rec); }).catch(e => console.error("job save failed", e));
+    return jobsGet(currentJobId).then(o => { if(final && o && o.edited) return; if(o && o.portalAt) rec.portalAt = o.portalAt; return jobsPut(rec); }).catch(e => console.error("job save failed", e));
   }
-  const pr = jobsAdd(rec).then(id => { if(!final) currentJobId = id; })
+  const pr = jobsAdd(rec).then(id => { if(!final){ currentJobId = id; store("jobId", String(id)); } })
                          .catch(e => console.error("job save failed", e))
                          .then(() => { if(jobAddP === pr) jobAddP = null; });
   jobAddP = pr;
@@ -5093,6 +5107,7 @@ $("#editSave").addEventListener("click", () => {
     renderHistory(); paintWeekMini(); try{ paintToday(); }catch(e){}
     try{ if(jvId != null && $("#jobOverlay").classList.contains("on")) openJobView(jvId); }catch(e){}
   };
+  rec.edited = 1;
   (editJob.id != null ? jobsPut(rec) : jobsAdd(rec)).then(done)
     .catch(err => notice("Could not save", String(err && err.message || err)));
 });
